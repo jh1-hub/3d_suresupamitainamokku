@@ -52,6 +52,27 @@
   animation: float-damage 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes title-emerge {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-title-emerge {
+  animation: title-emerge 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-title-emerge {
+    animation: none;
+  }
+}
+
 /* Custom sleek dark scrollbar for modals */
 ::-webkit-scrollbar {
   width: 6px;

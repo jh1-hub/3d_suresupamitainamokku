@@ -2,68 +2,110 @@ import { MapNode, MapNodeType, MysteryEvent } from './types';
 
 export const TOTAL_FLOORS = 11; // 0..9 climb + 10 = Boss
 
+const LANES_PER_FLOOR = 5;
+const PATH_COUNT = 5;
+
 export function generateSpireMap(): MapNode[] {
-  const nodes: MapNode[] = [];
-  const lanesPerFloor = 4;
-  const grid: (MapNode | null)[][] = [];
+  // 1. Build empty grid [floor][lane] for climb floors (0 .. TOTAL_FLOORS - 2)
+  const climbFloors = TOTAL_FLOORS - 1; // 10 floors: 0..9
+  const activeGrid: boolean[][] = Array.from({ length: climbFloors }, () =>
+    Array(LANES_PER_FLOOR).fill(false),
+  );
+  // edges[floor][fromLane] = Set of toLanes on floor + 1
+  const edges: Set<number>[][] = Array.from({ length: climbFloors - 1 }, () =>
+    Array.from({ length: LANES_PER_FLOOR }, () => new Set<number>()),
+  );
 
-  for (let floor = 0; floor < TOTAL_FLOORS - 1; floor += 1) {
-    const row: (MapNode | null)[] = [null, null, null, null];
-
-    // Pick 3 or 4 active lanes per floor (Floor 0 always has 3 entry points)
-    const activeLanes =
-      floor === 0
-        ? [0, 1, 3]
-        : floor === 5
-          ? [0, 1, 2, 3] // Treasure chest floor
-          : [0, 1, 2, 3].filter(() => Math.random() < 0.82);
-
-    if (activeLanes.length < 2) {
-      activeLanes.push(0, 2);
+  // 2. Trace non-crossing paths bottom-to-top (like Slay the Spire)
+  let firstStartLane = -1;
+  for (let p = 0; p < PATH_COUNT; p += 1) {
+    let lane = Math.floor(Math.random() * LANES_PER_FLOOR);
+    // Guarantee at least 2 distinct starting points on Floor 0
+    if (p === 0) {
+      firstStartLane = lane;
+    } else if (p === 1 && lane === firstStartLane) {
+      lane = (lane + 1 + Math.floor(Math.random() * (LANES_PER_FLOOR - 1))) % LANES_PER_FLOOR;
     }
 
-    for (const lane of activeLanes) {
-      let type: MapNodeType = 'combat';
-      if (floor === 0) {
-        type = 'combat';
-      } else if (floor === 5) {
-        type = 'treasure';
-      } else if (floor === TOTAL_FLOORS - 2) {
-        type = 'rest';
-      } else if (floor === 3) {
-        type = lane === 1 ? 'merchant' : Math.random() < 0.45 ? 'event' : 'combat';
-      } else if (floor === 6) {
-        type = lane === 2 ? 'elite' : Math.random() < 0.4 ? 'event' : 'combat';
-      } else {
-        const r = Math.random();
-        if (r < 0.4) type = 'combat';
-        else if (r < 0.6) type = 'event';
-        else if (r < 0.76) type = 'rest';
-        else if (r < 0.88) type = 'merchant';
-        else type = 'elite';
+    activeGrid[0][lane] = true;
+
+    for (let floor = 0; floor < climbFloors - 1; floor += 1) {
+      // Enforce non-crossing bounds from existing edges on this floor
+      let minAllowed = Math.max(0, lane - 1);
+      let maxAllowed = Math.min(LANES_PER_FLOOR - 1, lane + 1);
+
+      for (let other = 0; other < lane; other += 1) {
+        edges[floor][other].forEach((targetLane) => {
+          if (targetLane > minAllowed) minAllowed = targetLane;
+        });
+      }
+      for (let other = lane + 1; other < LANES_PER_FLOOR; other += 1) {
+        edges[floor][other].forEach((targetLane) => {
+          if (targetLane < maxAllowed) maxAllowed = targetLane;
+        });
       }
 
+      const candidates: number[] = [];
+      for (let nl = minAllowed; nl <= maxAllowed; nl += 1) {
+        candidates.push(nl);
+      }
+      const nextLane =
+        candidates.length > 0
+          ? candidates[Math.floor(Math.random() * candidates.length)]
+          : Math.max(0, Math.min(LANES_PER_FLOOR - 1, lane));
+
+      edges[floor][lane].add(nextLane);
+      activeGrid[floor + 1][nextLane] = true;
+      lane = nextLane;
+    }
+  }
+
+  // 3. Instantiate MapNode objects for active cells & build parent lookup
+  const nodeGrid: (MapNode | null)[][] = Array.from({ length: climbFloors }, () =>
+    Array(LANES_PER_FLOOR).fill(null),
+  );
+  const parentsMap = new Map<string, MapNode[]>();
+  const nodes: MapNode[] = [];
+
+  for (let floor = 0; floor < climbFloors; floor += 1) {
+    for (let lane = 0; lane < LANES_PER_FLOOR; lane += 1) {
+      if (!activeGrid[floor][lane]) continue;
       const node: MapNode = {
         id: `f${floor}_l${lane}`,
         floor,
         lane,
-        xJitter: (Math.random() - 0.5) * 0.45,
-        yJitter: (Math.random() - 0.5) * 0.28,
-        type,
+        xJitter: (Math.random() - 0.5) * 0.42,
+        yJitter: (Math.random() - 0.5) * 0.26,
+        type: 'combat',
         nextIds: [],
         visited: false,
       };
-      row[lane] = node;
+      nodeGrid[floor][lane] = node;
+      parentsMap.set(node.id, []);
       nodes.push(node);
     }
-    grid.push(row);
+  }
+
+  for (let floor = 0; floor < climbFloors - 1; floor += 1) {
+    for (let lane = 0; lane < LANES_PER_FLOOR; lane += 1) {
+      const parent = nodeGrid[floor][lane];
+      if (!parent) continue;
+      const sortedTargets = Array.from(edges[floor][lane]).sort((a, b) => a - b);
+      for (const targetLane of sortedTargets) {
+        const child = nodeGrid[floor + 1][targetLane];
+        if (child) {
+          parent.nextIds.push(child.id);
+          parentsMap.get(child.id)?.push(parent);
+        }
+      }
+    }
   }
 
   // Boss node at summit
   const bossNode: MapNode = {
     id: `f${TOTAL_FLOORS - 1}_boss`,
     floor: TOTAL_FLOORS - 1,
-    lane: 1.5,
+    lane: 2,
     xJitter: 0,
     yJitter: 0,
     type: 'boss',
@@ -72,60 +114,129 @@ export function generateSpireMap(): MapNode[] {
   };
   nodes.push(bossNode);
 
-  // Connect paths without chaotic crossing & ensure every node on floor+1 has at least 1 parent
-  for (let floor = 0; floor < TOTAL_FLOORS - 2; floor += 1) {
-    const currentRow = grid[floor];
-    const nextRow = grid[floor + 1];
-    const nextLanes = nextRow
-      .map((n, idx) => (n ? idx : -1))
-      .filter((idx) => idx >= 0);
-
-    const hasIncoming = new Set<number>();
-
-    for (let lane = 0; lane < lanesPerFloor; lane += 1) {
-      const current = currentRow[lane];
-      if (!current) continue;
-
-      // Connect to nearest next lanes within distance <= 1 (or closest available)
-      const near = nextLanes.filter((nl) => Math.abs(nl - lane) <= 1);
-      const targets =
-        near.length > 0
-          ? near.filter((_, idx) => idx === 0 || Math.random() < 0.52)
-          : [nextLanes.reduce((best, nl) => (Math.abs(nl - lane) < Math.abs(best - lane) ? nl : best), nextLanes[0])];
-
-      targets.forEach((nl) => {
-        const targetNode = nextRow[nl];
-        if (targetNode && !current.nextIds.includes(targetNode.id)) {
-          current.nextIds.push(targetNode.id);
-          hasIncoming.add(nl);
-        }
-      });
+  for (let lane = 0; lane < LANES_PER_FLOOR; lane += 1) {
+    const preBoss = nodeGrid[climbFloors - 1][lane];
+    if (preBoss) {
+      preBoss.nextIds = [bossNode.id];
     }
-
-    // Guarantee no orphan node in nextRow
-    nextLanes.forEach((nl) => {
-      if (!hasIncoming.has(nl)) {
-        const currLanes = currentRow
-          .map((n, idx) => (n ? idx : -1))
-          .filter((idx) => idx >= 0);
-        const closest = currLanes.reduce(
-          (best, cl) => (Math.abs(cl - nl) < Math.abs(best - nl) ? cl : best),
-          currLanes[0],
-        );
-        const parent = currentRow[closest];
-        const child = nextRow[nl];
-        if (parent && child && !parent.nextIds.includes(child.id)) {
-          parent.nextIds.push(child.id);
-        }
-      }
-    });
   }
 
-  // Last regular floor connects to Boss
-  for (let lane = 0; lane < lanesPerFloor; lane += 1) {
-    const node = grid[TOTAL_FLOORS - 2][lane];
-    if (node) {
-      node.nextIds = [bossNode.id];
+  // 4. Fixed StS Landmark Floors
+  const assignableNodes: MapNode[] = [];
+  for (const node of nodes) {
+    if (node.type === 'boss') continue;
+    if (node.floor === 0) {
+      node.type = 'combat';
+    } else if (node.floor === 5) {
+      node.type = 'treasure';
+    } else if (node.floor === climbFloors - 1) {
+      node.type = 'rest';
+    } else {
+      assignableNodes.push(node);
+    }
+  }
+
+  // 5. Build balanced StS room bag for remaining assignable nodes
+  const totalAssignable = assignableNodes.length;
+  const shopCount = Math.max(2, Math.round(totalAssignable * 0.1));
+  const restCount = Math.max(2, Math.round(totalAssignable * 0.14));
+  const eliteCount = Math.max(2, Math.round(totalAssignable * 0.14));
+  const eventCount = Math.max(3, Math.round(totalAssignable * 0.24));
+
+  const bag: MapNodeType[] = [];
+  for (let i = 0; i < shopCount; i += 1) bag.push('merchant');
+  for (let i = 0; i < restCount; i += 1) bag.push('rest');
+  for (let i = 0; i < eliteCount; i += 1) bag.push('elite');
+  for (let i = 0; i < eventCount; i += 1) bag.push('event');
+  while (bag.length < totalAssignable) {
+    bag.push('combat');
+  }
+  // Fisher-Yates shuffle
+  for (let i = bag.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = bag[i];
+    bag[i] = bag[j];
+    bag[j] = tmp;
+  }
+
+  const nodeById = new Map<string, MapNode>();
+  for (const n of nodes) nodeById.set(n.id, n);
+
+  const canAssignType = (node: MapNode, candidate: MapNodeType): boolean => {
+    // Early-floor restrictions (no elites/rest on 2F, no rest right before 10F guaranteed rest)
+    if (node.floor <= 1 && (candidate === 'elite' || candidate === 'rest')) {
+      return false;
+    }
+    if (node.floor === climbFloors - 2 && candidate === 'rest') {
+      return false;
+    }
+
+    const noConsecutive =
+      candidate === 'rest' || candidate === 'merchant' || candidate === 'elite';
+
+    // Rule A: Never match any incoming parent's type for rest / merchant / elite
+    const parents = parentsMap.get(node.id) || [];
+    if (noConsecutive) {
+      for (const p of parents) {
+        if (p.type === candidate) return false;
+      }
+    }
+
+    // Rule B: Never match an already-assigned child's type for rest / merchant / elite
+    if (noConsecutive) {
+      for (const cid of node.nextIds) {
+        const child = nodeById.get(cid);
+        if (child && child.type === candidate) return false;
+      }
+    }
+
+    // Rule C: Distinct siblings sharing the same parent (no duplicate rest/merchant/elite/event branches)
+    if (candidate !== 'combat') {
+      for (const p of parents) {
+        for (const sibId of p.nextIds) {
+          if (sibId === node.id) continue;
+          const sib = nodeById.get(sibId);
+          if (sib && sib.type === candidate) return false;
+        }
+      }
+    }
+
+    return true;
+  };
+
+  // Assign rooms floor-by-floor (bottom to top) drawing first valid match from bag
+  for (const node of assignableNodes) {
+    let pickedIdx = -1;
+    for (let i = 0; i < bag.length; i += 1) {
+      if (canAssignType(node, bag[i])) {
+        pickedIdx = i;
+        break;
+      }
+    }
+    if (pickedIdx >= 0) {
+      node.type = bag[pickedIdx];
+      bag.splice(pickedIdx, 1);
+    } else {
+      node.type = 'combat';
+    }
+  }
+
+  // 6. Final strict invariant pass (guarantee zero consecutive rest / merchant / elite)
+  for (const node of nodes) {
+    for (const nextId of node.nextIds) {
+      const child = nodeById.get(nextId);
+      if (!child) continue;
+      if (
+        (node.type === 'rest' && child.type === 'rest') ||
+        (node.type === 'merchant' && child.type === 'merchant') ||
+        (node.type === 'elite' && child.type === 'elite')
+      ) {
+        if (child.floor !== climbFloors - 1) {
+          child.type = 'combat';
+        } else if (node.floor > 0 && node.floor !== 5) {
+          node.type = 'combat';
+        }
+      }
     }
   }
 

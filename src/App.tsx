@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { soundEngine } from './audio/soundEngine';
 import { CardVisual } from './components/CardVisual';
-import { EnergyOrb, PileDeckIcon } from './components/CombatDockIcons';
+import { EndTurnButton, EnergyOrb, PileDeckIcon } from './components/CombatDockIcons';
 import { CombatWorldOverlay } from './components/CombatWorldOverlay';
+import { CompendiumModal } from './components/CompendiumModal';
 import { DeckModal } from './components/DeckModal';
 import {
   EndRunOverlay,
@@ -121,6 +122,7 @@ export default function App() {
     return loaded;
   });
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [compendiumOpen, setCompendiumOpen] = useState(false);
 
   const [phase, setPhase] = useState<GamePhase>('TITLE');
   const [abandonedRun, setAbandonedRun] = useState(false);
@@ -317,6 +319,24 @@ export default function App() {
     setDeckModalMode(null);
     setAbandonedRun(true);
     setPhase('GAME_OVER');
+  };
+
+  const handleReturnToTitle = () => {
+    clearTurnTimers();
+    setEnemyTurnBusy(false);
+    setOptionsOpen(false);
+    setMapPeekOpen(false);
+    setDeckModalMode(null);
+    setAbandonedRun(false);
+    setEnemies([]);
+    setHand([]);
+    setDrawPile([]);
+    setDiscardPile([]);
+    setExhaustPile([]);
+    setSelectedCardUid(null);
+    setHoveredCardUid(null);
+    setPlayer(createInitialPlayer());
+    setPhase('TITLE');
   };
 
   const beginEncounter = (
@@ -649,6 +669,7 @@ export default function App() {
           cardProjectile: true,
           slash: true,
           shockwave: true,
+          hits,
         });
       } else if (def.type === 'skill' || def.type === 'power') {
         sceneCtrlRef.current?.triggerCombatEffect({
@@ -659,6 +680,7 @@ export default function App() {
           cardProjectile: def.target === 'all',
           slash: false,
           shockwave: true,
+          isGuard: def.type === 'skill',
         });
       }
 
@@ -1029,6 +1051,9 @@ export default function App() {
   const targetingSingle =
     !!selectedCardObj && CARDS[selectedCardObj.defId].target === 'single';
   const hoveredEnemyObj = enemies.find((e) => e.uid === hoveredEnemyUid);
+  const currentNodeType = mapNodes.find((n) => n.id === currentNodeId)?.type;
+  const combatTurn = (enemies[0]?.turnCount ?? 0) + 1;
+  const hasPlayableCard = hand.some((c) => player.energy >= getCardEffective(c).cost);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0a0d14] text-slate-100">
@@ -1054,6 +1079,8 @@ export default function App() {
           player={player}
           floor={currentFloor}
           phase={phase}
+          nodeType={currentNodeType}
+          combatTurn={combatTurn}
           muted={options.muted}
           onToggleMute={() => updateOptions({ ...options, muted: !options.muted })}
           onOpenDeck={() => setDeckModalMode('deck')}
@@ -1075,6 +1102,7 @@ export default function App() {
           stats={stats}
           onStartRun={startNewRun}
           onOpenOptions={() => setOptionsOpen(true)}
+          onOpenCompendium={() => setCompendiumOpen(true)}
         />
       )}
 
@@ -1096,7 +1124,7 @@ export default function App() {
           />
 
           {targetingSingle && (
-            <div className="fixed top-16 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold shadow-lg">
+            <div className="fixed top-16 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-lg bg-[#141a29]/95 border border-amber-400/75 text-amber-200 text-xs font-bold shadow-[0_6px_18px_rgba(0,0,0,0.75)]">
               対象の敵をクリックして発動（Escでキャンセル）
             </div>
           )}
@@ -1117,25 +1145,39 @@ export default function App() {
               />
             </div>
 
-            {/* Center: Playable Card Fan */}
-            <div className="pointer-events-auto flex-1 flex items-end justify-center gap-2.5 overflow-x-auto pt-9 pb-2 px-4">
+            {/* Center: Playable Card Fan (overflow-visible with adaptive overlap so cards never clip) */}
+            <div
+              className={`pointer-events-auto flex-1 min-w-0 flex items-end justify-center overflow-visible pt-12 pb-3 px-2 ${
+                hand.length >= 8
+                  ? '-space-x-12'
+                  : hand.length >= 6
+                    ? '-space-x-5'
+                    : hand.length === 5
+                      ? '-space-x-1'
+                      : 'gap-2.5'
+              }`}
+            >
               {hand.map((card, idx) => {
                 const { cost } = getCardEffective(card);
                 const canPlay = !enemyTurnBusy && player.energy >= cost;
+                const isSelected = selectedCardUid === card.uid;
+                const isHovered = hoveredCardUid === card.uid;
                 return (
                   <div
                     key={card.uid}
+                    className={`relative transition-[z-index] ${
+                      isSelected || isHovered ? 'z-30' : 'z-10'
+                    }`}
                     style={{
-                      transform:
-                        selectedCardUid === card.uid
-                          ? undefined
-                          : `rotate(${(idx - (hand.length - 1) / 2) * 1.4}deg)`,
+                      transform: isSelected
+                        ? undefined
+                        : `rotate(${(idx - (hand.length - 1) / 2) * 1.3}deg)`,
                     }}
                   >
                     <CardVisual
                       card={card}
                       playable={canPlay}
-                      selected={selectedCardUid === card.uid}
+                      selected={isSelected}
                       playerStatuses={player.statuses}
                       playerBlock={player.block}
                       hoveredEnemy={hoveredEnemyObj}
@@ -1154,7 +1196,7 @@ export default function App() {
               })}
             </div>
 
-            {/* Right: Iconic Discard Pile + End Turn */}
+            {/* Right: Iconic Discard Pile + Ornate End Turn Signet */}
             <div className="pointer-events-auto flex items-end gap-3 shrink-0 pb-1">
               <PileDeckIcon
                 kind="discard"
@@ -1162,18 +1204,12 @@ export default function App() {
                 onClick={() => setDeckModalMode('discard')}
               />
 
-              <button
-                type="button"
+              <EndTurnButton
                 disabled={enemyTurnBusy}
+                highlightReady={!enemyTurnBusy && !hasPlayableCard}
+                showShortcut={options.showShortcuts}
                 onClick={endPlayerTurn}
-                className={`px-6 py-4 rounded-xl font-bold text-sm border transition-all whitespace-nowrap ${
-                  enemyTurnBusy
-                    ? 'bg-slate-800 border-slate-700 text-slate-500 cursor-wait'
-                    : 'bg-amber-500 hover:bg-amber-400 border-amber-300 text-slate-950 shadow-[0_0_24px_rgba(245,158,11,0.35)] cursor-pointer active:scale-95'
-                }`}
-              >
-                {enemyTurnBusy ? '敵の行動中…' : 'ターン終了'}
-              </button>
+              />
             </div>
           </div>
         </>
@@ -1301,7 +1337,13 @@ export default function App() {
           floor={currentFloor}
           deckCount={player.deck.length}
           onRestart={startNewRun}
+          onReturnTitle={handleReturnToTitle}
         />
+      )}
+
+      {/* Title Compendium / Encyclopedia Modal */}
+      {compendiumOpen && (
+        <CompendiumModal onClose={() => setCompendiumOpen(false)} />
       )}
 
       {/* Settings & Give Up Modal */}
@@ -1319,6 +1361,7 @@ export default function App() {
       {/* Deck / Pile / Upgrade / Remove Modal */}
       {deckModalMode && (
         <DeckModal
+          mode={deckModalMode}
           title={
             deckModalMode === 'draw'
               ? `山札 (${drawPile.length}枚)`

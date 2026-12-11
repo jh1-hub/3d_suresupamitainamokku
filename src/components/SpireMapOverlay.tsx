@@ -61,7 +61,7 @@ export const SpireMapOverlay: React.FC<SpireMapOverlayProps> = ({
   const MAP_H = 1040;
 
   const getCoords = (node: MapNode) => {
-    const baseLanePct = node.type === 'boss' ? 50 : 22 + node.lane * 19;
+    const baseLanePct = node.type === 'boss' ? 50 : 16 + node.lane * 17;
     const xPct = baseLanePct + node.xJitter * 4.2;
     const baseFloorPct = 93 - (node.floor / (TOTAL_FLOORS - 1)) * 84;
     const yPct = baseFloorPct + node.yJitter * 2.1;

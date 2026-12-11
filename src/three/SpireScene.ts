@@ -27,6 +27,62 @@ export interface SceneAnchorsSnapshot {
   enemies: Record<string, ScreenAnchor>;
 }
 
+function createCrescentSlashGeometry(
+  radius: number,
+  maxWidth: number,
+  arcAngle: number,
+  segments = 36,
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const indices: number[] = [];
+
+  for (let i = 0; i <= segments; i += 1) {
+    const u = i / segments;
+    const angle = (u - 0.5) * arcAngle;
+    const taper = Math.pow(Math.sin(u * Math.PI), 0.72);
+    const rInner = radius - maxWidth * 0.8 * taper;
+    const rMid = radius - maxWidth * 0.16 * taper;
+    const rOuter = radius + maxWidth * 0.22 * taper;
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+
+    positions.push(c * rInner, s * rInner, -0.045 * taper);
+    positions.push(c * rMid, s * rMid, 0.055 * taper);
+    positions.push(c * rOuter, s * rOuter, 0);
+  }
+
+  for (let i = 0; i < segments; i += 1) {
+    const a = i * 3;
+    const b = (i + 1) * 3;
+    indices.push(a, a + 1, b + 1, a, b + 1, b);
+    indices.push(a + 1, a + 2, b + 2, a + 1, b + 2, b + 1);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createHelixVortexGeometry(
+  baseRadius: number,
+  topRadius: number,
+  height: number,
+  turns = 2.4,
+): THREE.TubeGeometry {
+  const pts: THREE.Vector3[] = [];
+  const steps = 40;
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    const angle = t * Math.PI * 2 * turns;
+    const r = THREE.MathUtils.lerp(baseRadius, topRadius, t);
+    pts.push(new THREE.Vector3(Math.cos(angle) * r, t * height, Math.sin(angle) * r));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  return new THREE.TubeGeometry(curve, 44, 0.055, 8, false);
+}
+
 interface BurstParticle {
   active: boolean;
   pos: THREE.Vector3;
@@ -42,7 +98,17 @@ interface ActiveAnim {
   duration: number;
   dirX: number;
   dirZ: number;
-  type: 'lunge' | 'hit';
+  type: 'slash_attack' | 'heavy_attack' | 'guard_skill' | 'lunge' | 'hit';
+}
+
+interface DelayedSlash {
+  delay: number;
+  x: number;
+  y: number;
+  z: number;
+  colorHex: number;
+  heavy: boolean;
+  spinDir: number;
 }
 
 interface ProjectileAnim {
@@ -69,6 +135,7 @@ export class SpireSceneController {
   private isSoftwareGl: boolean;
   private arena: ArenaRefs;
   private hero: ActorRig;
+  private titleBoss: ActorRig;
   private enemyRigs = new Map<string, { rig: ActorRig; basePos: THREE.Vector3 }>();
   private clock = new THREE.Clock();
   private frameId = 0;
@@ -81,9 +148,9 @@ export class SpireSceneController {
   private impactLight: THREE.PointLight;
 
   // Camera & Parallax
-  private camPosTarget = new THREE.Vector3(0, 4.4, 9.4);
-  private camLookTarget = new THREE.Vector3(0, 1.15, -0.4);
-  private camLookCurrent = new THREE.Vector3(0, 1.15, -0.4);
+  private camPosTarget = new THREE.Vector3(0.25, 2.75, 8.9);
+  private camLookTarget = new THREE.Vector3(0.0, 1.35, -1.0);
+  private camLookCurrent = new THREE.Vector3(0.0, 1.35, -1.0);
   private pointerNdc = new THREE.Vector2(0, 0);
   private shakeIntensity = 0;
 
@@ -144,6 +211,8 @@ export class SpireSceneController {
 
   // Animations & Options
   private anims: ActiveAnim[] = [];
+  private delayedSlashes: DelayedSlash[] = [];
+  private fovKick = 0;
   private phase: GamePhase = 'TITLE';
   private heroHasBlock = false;
   private screenShakeEnabled = true;
@@ -247,6 +316,12 @@ export class SpireSceneController {
     this.hero.root.rotation.y = 0.58;
     this.scene.add(this.hero.root);
 
+    this.titleBoss = createEnemyModel('dragon_warden');
+    this.titleBoss.root.position.set(2.55, 0.12, -1.55);
+    this.titleBoss.root.rotation.y = -0.78;
+    this.titleBoss.ringMesh.visible = false;
+    this.scene.add(this.titleBoss.root);
+
     // Raycaster only tests layer 1 (enemy hitBoxes)
     this.raycaster.layers.set(1);
 
@@ -291,11 +366,11 @@ export class SpireSceneController {
     this.burstMesh.instanceMatrix.needsUpdate = true;
     if (this.burstMesh.instanceColor) this.burstMesh.instanceColor.needsUpdate = true;
 
-    // High-Poly Sculpted Dual-Layer 3D Crescent Slash Pool (10 slots for twin heavy slashes & AoE)
-    const slashOuterGeo = new THREE.TorusGeometry(1.42, 0.13, 14, 48, Math.PI * 1.28);
-    const slashCoreGeo = new THREE.TorusGeometry(1.42, 0.048, 12, 48, Math.PI * 1.18);
+    // Sculpted Tapered 3D Crescent Blade-Wave Slash Pool (12 slots)
+    const slashOuterGeo = createCrescentSlashGeometry(1.48, 0.44, Math.PI * 1.18, 38);
+    const slashCoreGeo = createCrescentSlashGeometry(1.48, 0.16, Math.PI * 1.05, 34);
     this.slashGeos.push(slashOuterGeo, slashCoreGeo);
-    for (let i = 0; i < 10; i += 1) {
+    for (let i = 0; i < 12; i += 1) {
       const outerMat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
@@ -315,7 +390,7 @@ export class SpireSceneController {
       const group = new THREE.Group();
       const outerMesh = new THREE.Mesh(slashOuterGeo, outerMat);
       const coreMesh = new THREE.Mesh(slashCoreGeo, coreMat);
-      coreMesh.position.z = 0.02;
+      coreMesh.position.z = 0.03;
       group.add(outerMesh, coreMesh);
       group.visible = false;
       this.scene.add(group);
@@ -324,7 +399,7 @@ export class SpireSceneController {
         outerMat,
         coreMat,
         life: 0,
-        maxLife: 0.32,
+        maxLife: 0.34,
         baseScale: 1,
         spinDir: 1,
         active: false,
@@ -332,7 +407,7 @@ export class SpireSceneController {
     }
 
     // 48-Segment Expanding Ground Shockwave Pool (10 slots for double concentric rings)
-    const waveGeo = new THREE.RingGeometry(0.48, 0.84, 48);
+    const waveGeo = new THREE.RingGeometry(0.46, 0.86, 48);
     for (let i = 0; i < 10; i += 1) {
       const mat = new THREE.MeshBasicMaterial({
         color: 0xf59e0b,
@@ -349,11 +424,10 @@ export class SpireSceneController {
       this.shockwavePool.push({ mesh, mat, life: 0, maxLife: 0.42, active: false, maxScale: 2.5 });
     }
 
-    // Spiraling 3D Energy Vortex Pillars Pool (heavy strikes, skills, powers)
-    const pillarOuterGeo = new THREE.CylinderGeometry(0.22, 1.18, 5.2, 32, 1, true);
-    pillarOuterGeo.translate(0, 2.6, 0);
-    const pillarInnerGeo = new THREE.CylinderGeometry(0.06, 0.48, 5.6, 24, 1, true);
-    pillarInnerGeo.translate(0, 2.8, 0);
+    // Spiraling Double-Helix 3D Energy Vortex Pillars Pool
+    const pillarOuterGeo = createHelixVortexGeometry(1.05, 0.36, 4.8, 2.4);
+    const pillarInnerGeo = new THREE.CylinderGeometry(0.05, 0.42, 5.2, 24, 1, true);
+    pillarInnerGeo.translate(0, 2.6, 0);
     this.pillarGeos.push(pillarOuterGeo, pillarInnerGeo);
     for (let i = 0; i < 6; i += 1) {
       const outerMat = new THREE.MeshBasicMaterial({
@@ -373,7 +447,10 @@ export class SpireSceneController {
         depthWrite: false,
       });
       const group = new THREE.Group();
-      group.add(new THREE.Mesh(pillarOuterGeo, outerMat), new THREE.Mesh(pillarInnerGeo, innerMat));
+      const helixA = new THREE.Mesh(pillarOuterGeo, outerMat);
+      const helixB = new THREE.Mesh(pillarOuterGeo, outerMat);
+      helixB.rotation.y = Math.PI;
+      group.add(helixA, helixB, new THREE.Mesh(pillarInnerGeo, innerMat));
       group.visible = false;
       this.scene.add(group);
       this.pillarPool.push({
@@ -422,13 +499,26 @@ export class SpireSceneController {
       });
     }
 
-    // 3D Flying Card Projectile
-    const cardProjGeo = new THREE.BoxGeometry(0.55, 0.04, 0.78);
+    // 3D Winged Energy Crescent / Sigil Bolt Projectile
+    const projShape = new THREE.Shape();
+    projShape.moveTo(0, 0.46);
+    projShape.lineTo(0.26, -0.18);
+    projShape.lineTo(0, -0.05);
+    projShape.lineTo(-0.26, -0.18);
+    projShape.closePath();
+    const cardProjGeo = new THREE.ExtrudeGeometry(projShape, {
+      depth: 0.04,
+      bevelEnabled: true,
+      bevelThickness: 0.014,
+      bevelSize: 0.014,
+      bevelSegments: 2,
+    });
+    cardProjGeo.rotateX(Math.PI / 2);
     const cardProjMat = new THREE.MeshStandardMaterial({
       color: 0xf59e0b,
       emissive: 0xf59e0b,
-      emissiveIntensity: 1.5,
-      roughness: 0.2,
+      emissiveIntensity: 2.0,
+      roughness: 0.16,
     });
     const cardProjMesh = new THREE.Mesh(cardProjGeo, cardProjMat);
     cardProjMesh.visible = false;
@@ -554,10 +644,11 @@ export class SpireSceneController {
     // Update camera presets & arena props by phase
     this.arena.campfireGroup.visible = params.phase === 'REST';
     this.arena.shrineGroup.visible = params.phase === 'MERCHANT';
+    this.titleBoss.root.visible = params.phase === 'TITLE';
 
     if (params.phase === 'TITLE') {
-      this.camPosTarget.set(0.5, 4.9, 10.6);
-      this.camLookTarget.set(0, 1.35, -1.0);
+      this.camPosTarget.set(0.25, 2.75, 8.9);
+      this.camLookTarget.set(0.0, 1.35, -1.0);
     } else if (params.phase === 'REST') {
       this.camPosTarget.set(-0.8, 3.3, 6.4);
       this.camLookTarget.set(-0.6, 0.75, 0.1);
@@ -612,24 +703,10 @@ export class SpireSceneController {
     cardProjectile?: boolean;
     slash?: boolean;
     shockwave?: boolean;
+    hits?: number;
+    isGuard?: boolean;
   }) {
     const isPlayer = opts.attackerUid === 'player';
-    this.anims.push({
-      uid: opts.attackerUid,
-      timer: 0,
-      duration: 0.26,
-      dirX: isPlayer ? 1.05 : -1.05,
-      dirZ: isPlayer ? -0.25 : 0.25,
-      type: 'lunge',
-    });
-
-    if (this.screenShakeEnabled) {
-      if (opts.heavy) {
-        this.shakeIntensity = Math.max(this.shakeIntensity, 0.24);
-      } else {
-        this.shakeIntensity = Math.max(this.shakeIntensity, 0.09);
-      }
-    }
 
     const targets: string[] = [];
     if (opts.targetUid === 'all') {
@@ -640,14 +717,76 @@ export class SpireSceneController {
       targets.push(opts.targetUid);
     }
 
+    // Compute real directional lunge vector toward primary target
+    let dirX = isPlayer ? 1.05 : -1.05;
+    let dirZ = isPlayer ? -0.25 : 0.25;
+    if (targets.length > 0 && targets[0] !== opts.attackerUid) {
+      const aPos = this.getActorPosition(opts.attackerUid);
+      const tPos = this.getActorPosition(targets[0]);
+      _vec3A.subVectors(tPos, aPos);
+      _vec3A.y = 0;
+      if (_vec3A.lengthSq() > 0.01) {
+        _vec3A.normalize();
+        dirX = _vec3A.x * 1.15;
+        dirZ = _vec3A.z * 1.15;
+      }
+    }
+
+    const animType: ActiveAnim['type'] = isPlayer
+      ? opts.slash
+        ? opts.heavy
+          ? 'heavy_attack'
+          : 'slash_attack'
+        : 'guard_skill'
+      : 'lunge';
+
+    this.anims.push({
+      uid: opts.attackerUid,
+      timer: 0,
+      duration:
+        animType === 'heavy_attack'
+          ? 0.5
+          : animType === 'slash_attack'
+            ? 0.38
+            : animType === 'guard_skill'
+              ? 0.36
+              : 0.28,
+      dirX,
+      dirZ,
+      type: animType,
+    });
+
+    // Hero weapon-swing aura arc originating from the knight's blade sweep
+    if (isPlayer && opts.slash) {
+      const hPos = this.hero.root.position;
+      this.spawnSlash(
+        hPos.x + dirX * 0.72,
+        1.28,
+        hPos.z + dirZ * 0.72 + 0.12,
+        opts.colorHex,
+        opts.heavy,
+        1,
+        true,
+      );
+    }
+
+    if (this.screenShakeEnabled) {
+      if (opts.heavy) {
+        this.shakeIntensity = Math.max(this.shakeIntensity, 0.26);
+        this.fovKick = Math.max(this.fovKick, 2.3);
+      } else {
+        this.shakeIntensity = Math.max(this.shakeIntensity, 0.09);
+      }
+    }
+
     targets.forEach((tUid, tIdx) => {
       if (tUid !== opts.attackerUid) {
         this.anims.push({
           uid: tUid,
           timer: 0,
-          duration: opts.heavy ? 0.32 : 0.25,
-          dirX: tUid === 'player' ? -0.58 : 0.58,
-          dirZ: 0,
+          duration: opts.heavy ? 0.34 : 0.25,
+          dirX: tUid === 'player' ? -0.58 : dirX * 0.52,
+          dirZ: tUid === 'player' ? 0 : dirZ * 0.52,
           type: 'hit',
         });
       }
@@ -656,21 +795,33 @@ export class SpireSceneController {
       if (tIdx === 0) {
         this.impactLight.position.set(pos.x, pos.y + 1.65, pos.z + 0.5);
         this.impactLight.color.setHex(opts.colorHex);
-        this.impactLight.intensity = opts.heavy ? 24 : 15;
+        this.impactLight.intensity = opts.heavy ? 28 : 16;
       }
 
       const isShieldOrSpell = !opts.slash || opts.colorHex === 0x38bdf8;
-      this.spawnBurst(pos.x, pos.y + 1.15, pos.z, opts.colorHex, opts.heavy ? 36 : 22);
+      this.spawnBurst(pos.x, pos.y + 1.15, pos.z, opts.colorHex, opts.heavy ? 42 : 24);
 
       if (opts.slash) {
-        this.spawnSlash(pos.x, pos.y + 1.2, pos.z, opts.colorHex, opts.heavy, 1);
+        this.spawnSlash(pos.x, pos.y + 1.22, pos.z, opts.colorHex, opts.heavy, 1);
         if (opts.heavy) {
-          this.spawnSlash(pos.x, pos.y + 1.25, pos.z, opts.colorHex, true, -1);
+          this.spawnSlash(pos.x, pos.y + 1.28, pos.z, 0xffedd5, true, -1);
+        }
+        const hitCount = Math.min(opts.hits ?? 1, 4);
+        for (let h = 1; h < hitCount; h += 1) {
+          this.delayedSlashes.push({
+            delay: h * 0.1,
+            x: pos.x,
+            y: pos.y + 1.16 + (h % 2) * 0.14,
+            z: pos.z,
+            colorHex: opts.colorHex,
+            heavy: Boolean(opts.heavy),
+            spinDir: h % 2 === 0 ? 1 : -1,
+          });
         }
       }
 
       if (opts.heavy || !opts.slash) {
-        this.spawnPillar(pos.x, pos.z, opts.colorHex, opts.heavy ? 1.25 : 0.9);
+        this.spawnPillar(pos.x, pos.z, opts.colorHex, opts.heavy ? 1.32 : 0.92);
       }
 
       if (opts.heavy || isShieldOrSpell) {
@@ -679,14 +830,14 @@ export class SpireSceneController {
           pos.y + 1.15,
           pos.z,
           opts.colorHex,
-          opts.heavy ? 2.15 : 1.75,
+          opts.heavy ? 2.25 : 1.75,
         );
       }
 
       if (opts.shockwave !== false) {
-        this.spawnShockwave(pos.x, pos.z, opts.colorHex, opts.heavy ? 3.8 : 2.6, 0.42);
-        if (opts.heavy) {
-          this.spawnShockwave(pos.x, pos.z, 0xffffff, 2.5, 0.28);
+        this.spawnShockwave(pos.x, pos.z, opts.colorHex, opts.heavy ? 4.0 : 2.7, 0.44);
+        if (opts.heavy || opts.isGuard) {
+          this.spawnShockwave(pos.x, pos.z, 0xffffff, 2.6, 0.28);
         }
       }
     });
@@ -696,12 +847,12 @@ export class SpireSceneController {
       const endPos = this.getActorPosition(targets[0]);
       this.projectile.active = true;
       this.projectile.t = 0;
-      this.projectile.start.set(startPos.x, 1.3, startPos.z + 0.5);
-      this.projectile.end.set(endPos.x, 1.15, endPos.z);
+      this.projectile.start.set(startPos.x, 1.35, startPos.z + 0.4);
+      this.projectile.end.set(endPos.x, 1.2, endPos.z);
       this.projectile.ctrl.set(
         (startPos.x + endPos.x) * 0.5,
-        3.2,
-        Math.max(startPos.z, endPos.z) + 0.8,
+        2.95,
+        Math.max(startPos.z, endPos.z) + 0.75,
       );
       (this.projectile.mesh.material as THREE.MeshStandardMaterial).color.setHex(opts.colorHex);
       (this.projectile.mesh.material as THREE.MeshStandardMaterial).emissive.setHex(opts.colorHex);
@@ -716,23 +867,28 @@ export class SpireSceneController {
     colorHex: number,
     heavy?: boolean,
     spinDir = 1,
+    isHeroSwing = false,
   ) {
     const slot = this.slashPool.find((s) => !s.active);
     if (!slot) return;
     slot.active = true;
     slot.life = 0;
     slot.maxLife = heavy ? 0.36 : 0.26;
-    slot.baseScale = heavy ? 1.28 : 0.92;
+    slot.baseScale = isHeroSwing ? (heavy ? 1.15 : 0.88) : heavy ? 1.32 : 0.96;
     slot.spinDir = spinDir;
     slot.group.position.set(x, y, z + 0.24);
-    slot.group.rotation.set(
-      (Math.random() - 0.5) * 0.75 + (spinDir < 0 ? 0.45 : -0.3),
-      (Math.random() - 0.5) * 0.65,
-      Math.random() * Math.PI * 2,
-    );
+    if (isHeroSwing) {
+      slot.group.rotation.set(-0.35, -0.45, spinDir > 0 ? -0.6 : 0.6);
+    } else {
+      slot.group.rotation.set(
+        (Math.random() - 0.5) * 0.72 + (spinDir < 0 ? 0.48 : -0.32),
+        (Math.random() - 0.5) * 0.6,
+        Math.random() * Math.PI * 2,
+      );
+    }
     slot.group.scale.setScalar(slot.baseScale);
     slot.outerMat.color.setHex(colorHex);
-    slot.outerMat.opacity = 0.95;
+    slot.outerMat.opacity = 0.96;
     slot.coreMat.color.setHex(0xffffff);
     slot.coreMat.opacity = 1;
     slot.group.visible = true;
@@ -834,10 +990,16 @@ export class SpireSceneController {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const elapsed = this.clock.getElapsedTime();
 
-    // Smoothly damp camera + subtle pointer parallax
+    // Smoothly damp camera + subtle pointer parallax + stately Title drift
     const px = this.pointerNdc.x * 0.35;
     const py = this.pointerNdc.y * 0.18;
-    _vec3A.set(this.camPosTarget.x + px, this.camPosTarget.y + py, this.camPosTarget.z);
+    const titleDriftX = this.phase === 'TITLE' ? Math.sin(elapsed * 0.28) * 0.85 : 0;
+    const titleDriftY = this.phase === 'TITLE' ? Math.cos(elapsed * 0.21) * 0.2 : 0;
+    _vec3A.set(
+      this.camPosTarget.x + px + titleDriftX,
+      this.camPosTarget.y + py + titleDriftY,
+      this.camPosTarget.z,
+    );
 
     if (this.shakeIntensity > 0.002) {
       _vec3A.x += (Math.random() - 0.5) * this.shakeIntensity;
@@ -856,6 +1018,16 @@ export class SpireSceneController {
     this.camLookCurrent.z = THREE.MathUtils.damp(this.camLookCurrent.z, this.camLookTarget.z, 5.5, dt);
     this.camera.lookAt(this.camLookCurrent);
 
+    if (this.fovKick > 0.01) {
+      this.fovKick = THREE.MathUtils.damp(this.fovKick, 0, 12, dt);
+      this.camera.fov = 44 + this.fovKick;
+      this.camera.updateProjectionMatrix();
+    } else if (this.camera.fov !== 44) {
+      this.fovKick = 0;
+      this.camera.fov = 44;
+      this.camera.updateProjectionMatrix();
+    }
+
     // Flicker brazier lights, flames & damp combat impact light
     const flicker = Math.sin(elapsed * 11) * 0.25 + Math.cos(elapsed * 17) * 0.18;
     this.brazierLightL.intensity = 3.1 + flicker;
@@ -872,19 +1044,33 @@ export class SpireSceneController {
       this.impactLight.intensity = 0;
     }
 
-    this.arena.brazierFlames.forEach((flame, idx) => {
-      const s = 1 + Math.sin(elapsed * 9 + idx * 1.7) * 0.12;
-      flame.scale.set(1, s, 1);
-    });
+    // Animate organic multi-tongue brazier & campfire flames
+    for (let i = 0; i < this.arena.flameTongues.length; i += 1) {
+      const ft = this.arena.flameTongues[i];
+      const waveA = Math.sin(elapsed * ft.speed + ft.phase);
+      const waveB = Math.cos(elapsed * (ft.speed * 0.73) + ft.phase * 1.4);
+      ft.mesh.scale.y = ft.baseScaleY * (1 + waveA * 0.16 + waveB * 0.08);
+      ft.mesh.rotation.x = ft.baseRotX + waveB * 0.09;
+      ft.mesh.rotation.z = ft.baseRotZ + waveA * 0.09;
+    }
 
-    // Update rising ember InstancedMesh
+    // Animate arcane sanctuary floor circle and floating resonance crystals / monoliths
+    this.arena.arcaneRing.rotation.z = elapsed * 0.08;
+    for (let i = 0; i < this.arena.floatingNodes.length; i += 1) {
+      const fn = this.arena.floatingNodes[i];
+      fn.mesh.position.y = fn.baseY + Math.sin(elapsed * 1.5 + fn.phase) * 0.18;
+      fn.mesh.rotation.y += fn.rotSpeed * dt;
+    }
+
+    // Update rising embers & drifting arcane motes InstancedMesh
     for (let i = 0; i < this.arena.emberData.length; i += 1) {
       const e = this.arena.emberData[i];
       e.y += e.speed * dt;
-      if (e.y > 4.2) e.y = 1.45;
-      const ex = e.x + Math.sin(elapsed * 2 + e.phase) * 0.14;
-      const ez = e.z + Math.cos(elapsed * 1.7 + e.phase) * 0.14;
-      const fade = 1 - (e.y - 1.45) / 2.8;
+      if (e.y > e.maxY) e.y = e.minY;
+      const ex = e.x + Math.sin(elapsed * 2 + e.phase) * 0.18;
+      const ez = e.z + Math.cos(elapsed * 1.7 + e.phase) * 0.18;
+      const span = Math.max(0.5, e.maxY - e.minY);
+      const fade = 1 - (e.y - e.minY) / span;
       _vec3B.set(ex, e.y, ez);
       _scale.setScalar(Math.max(0.1, fade));
       _quat.identity();
@@ -893,8 +1079,35 @@ export class SpireSceneController {
     }
     this.arena.emberMesh.instanceMatrix.needsUpdate = true;
 
-    // Hero idle breathing & shield dome rotation
+    // Hero & Title Showcase Dragon idle breathing + orbiting motes + organic swayParts
     this.hero.visualGroup.position.y = Math.sin(elapsed * 2.2) * 0.04;
+    if (this.hero.upperBodyPivot) {
+      this.hero.upperBodyPivot.rotation.set(0, -0.1, 0);
+    }
+    if (this.hero.swordArmPivot) {
+      this.hero.swordArmPivot.rotation.set(-0.34, -0.12, -0.14);
+    }
+    if (this.hero.shieldArmPivot) {
+      this.hero.shieldArmPivot.rotation.set(-0.44, 0.14, 0.12);
+    }
+    for (let i = 0; i < this.hero.floatingParts.length; i += 1) {
+      this.hero.floatingParts[i].rotation.y += dt * (1.2 + i * 0.25);
+    }
+    for (let i = 0; i < this.hero.swayParts.length; i += 1) {
+      const sp = this.hero.swayParts[i];
+      sp.obj.rotation[sp.axis] = sp.base + Math.sin(elapsed * sp.speed + sp.phase) * sp.amp;
+    }
+    if (this.titleBoss.root.visible) {
+      this.titleBoss.visualGroup.position.y = Math.sin(elapsed * 1.7) * 0.13;
+      this.titleBoss.visualGroup.rotation.z = Math.sin(elapsed * 1.1) * 0.03;
+      for (let i = 0; i < this.titleBoss.floatingParts.length; i += 1) {
+        this.titleBoss.floatingParts[i].rotation.y += dt * (0.9 + i * 0.2);
+      }
+      for (let i = 0; i < this.titleBoss.swayParts.length; i += 1) {
+        const sp = this.titleBoss.swayParts[i];
+        sp.obj.rotation[sp.axis] = sp.base + Math.sin(elapsed * sp.speed + sp.phase) * sp.amp;
+      }
+    }
     if (this.hero.shieldDome && this.hero.shieldDome.visible) {
       this.hero.shieldDome.rotation.y += dt * 0.6;
       const domePulse = 1 + Math.sin(elapsed * 3.5) * 0.03;
@@ -908,7 +1121,7 @@ export class SpireSceneController {
       dt,
     );
 
-    // Enemies idle bobbing, floating parts, and target ring highlights
+    // Enemies idle bobbing, rotating floatingParts, swaying wings/tails/bubbles, and target ring highlights
     let idx = 0;
     this.enemyRigs.forEach((entry, uid) => {
       entry.rig.root.position.x = THREE.MathUtils.damp(
@@ -924,9 +1137,14 @@ export class SpireSceneController {
         dt,
       );
       entry.rig.visualGroup.position.y = Math.sin(elapsed * 2.4 + idx * 1.3) * 0.05;
-      entry.rig.floatingParts.forEach((fp, fIdx) => {
-        fp.rotation.y += dt * (0.9 + fIdx * 0.2);
-      });
+      for (let fIdx = 0; fIdx < entry.rig.floatingParts.length; fIdx += 1) {
+        entry.rig.floatingParts[fIdx].rotation.y += dt * (0.9 + fIdx * 0.2);
+      }
+      for (let sIdx = 0; sIdx < entry.rig.swayParts.length; sIdx += 1) {
+        const sp = entry.rig.swayParts[sIdx];
+        sp.obj.rotation[sp.axis] =
+          sp.base + Math.sin(elapsed * sp.speed + sp.phase + idx) * sp.amp;
+      }
 
       if (entry.rig.shieldDome && entry.rig.shieldDome.visible) {
         entry.rig.shieldDome.rotation.y -= dt * 0.7;
@@ -946,7 +1164,7 @@ export class SpireSceneController {
       idx += 1;
     });
 
-    // Process lunge / hit recoil & squash-stretch animations
+    // Process articulated combat attack/guard/hit kinematics & delayed multi-hit slashes
     this.hero.visualGroup.position.x = 0;
     this.hero.visualGroup.position.z = 0;
     this.hero.visualGroup.scale.set(1, 1, 1);
@@ -957,23 +1175,119 @@ export class SpireSceneController {
     });
 
     const animDt = dt * this.animSpeedMult;
+
+    for (let i = this.delayedSlashes.length - 1; i >= 0; i -= 1) {
+      const ds = this.delayedSlashes[i];
+      ds.delay -= animDt;
+      if (ds.delay <= 0) {
+        this.spawnSlash(ds.x, ds.y, ds.z, ds.colorHex, ds.heavy, ds.spinDir);
+        this.spawnBurst(ds.x, ds.y, ds.z, ds.colorHex, ds.heavy ? 24 : 16);
+        this.delayedSlashes.splice(i, 1);
+      }
+    }
+
     for (let i = this.anims.length - 1; i >= 0; i -= 1) {
       const a = this.anims[i];
       a.timer += animDt;
       const p = Math.min(1, a.timer / a.duration);
       const wave = Math.sin(p * Math.PI);
-      const offset = a.type === 'lunge' ? wave * 1.05 : wave * 0.46;
-      const targetVisual =
-        a.uid === 'player'
-          ? this.hero.visualGroup
-          : this.enemyRigs.get(a.uid)?.rig.visualGroup;
-      if (targetVisual) {
-        targetVisual.position.x += a.dirX * offset;
-        targetVisual.position.z += a.dirZ * offset;
-        if (a.type === 'hit') {
-          targetVisual.scale.set(1 + wave * 0.15, 1 - wave * 0.12, 1 + wave * 0.15);
+
+      if (a.uid === 'player' && (a.type === 'slash_attack' || a.type === 'heavy_attack')) {
+        const isHeavy = a.type === 'heavy_attack';
+        const windEnd = isHeavy ? 0.24 : 0.2;
+        const strikeEnd = isHeavy ? 0.56 : 0.52;
+        let lungeFrac = 0;
+        let torsoYaw = 0;
+        let torsoPitch = 0;
+        let armPitch = 0;
+        let armRoll = 0;
+        let armYaw = 0;
+        let shieldYaw = 0;
+        let hopY = 0;
+
+        if (p < windEnd) {
+          const w = Math.sin((p / windEnd) * (Math.PI * 0.5));
+          lungeFrac = -0.18 * w;
+          torsoYaw = -0.42 * w;
+          torsoPitch = -0.14 * w;
+          armPitch = (isHeavy ? -1.42 : -1.08) * w;
+          armRoll = (isHeavy ? -0.25 : -0.45) * w;
+        } else if (p < strikeEnd) {
+          const s = (p - windEnd) / (strikeEnd - windEnd);
+          const snap = 1 - Math.pow(1 - s, 3);
+          lungeFrac = THREE.MathUtils.lerp(-0.18, isHeavy ? 1.65 : 1.35, snap);
+          torsoYaw = THREE.MathUtils.lerp(-0.42, isHeavy ? 0.58 : 0.52, snap);
+          torsoPitch = THREE.MathUtils.lerp(-0.14, isHeavy ? 0.34 : 0.24, snap);
+          armPitch = THREE.MathUtils.lerp(isHeavy ? -1.42 : -1.08, isHeavy ? 0.95 : 0.72, snap);
+          armRoll = THREE.MathUtils.lerp(isHeavy ? -0.25 : -0.45, 0.56, snap);
+          armYaw = 0.36 * snap;
+          shieldYaw = -0.32 * snap;
+          if (isHeavy) hopY = Math.sin(s * Math.PI) * 0.48;
         } else {
-          targetVisual.scale.set(1 + wave * 0.08, 1 + wave * 0.06, 1 + wave * 0.08);
+          const r = (p - strikeEnd) / (1 - strikeEnd);
+          const rec = 1 - Math.pow(r, 1.8);
+          lungeFrac = (isHeavy ? 1.65 : 1.35) * rec;
+          torsoYaw = (isHeavy ? 0.58 : 0.52) * rec;
+          torsoPitch = (isHeavy ? 0.34 : 0.24) * rec;
+          armPitch = (isHeavy ? 0.95 : 0.72) * rec;
+          armRoll = 0.56 * rec;
+          armYaw = 0.36 * rec;
+          shieldYaw = -0.32 * rec;
+        }
+
+        this.hero.visualGroup.position.x += a.dirX * lungeFrac;
+        this.hero.visualGroup.position.z += a.dirZ * lungeFrac;
+        this.hero.visualGroup.position.y += hopY;
+        if (this.hero.upperBodyPivot) {
+          this.hero.upperBodyPivot.rotation.y += torsoYaw;
+          this.hero.upperBodyPivot.rotation.x += torsoPitch;
+        }
+        if (this.hero.swordArmPivot) {
+          this.hero.swordArmPivot.rotation.x += armPitch;
+          this.hero.swordArmPivot.rotation.z += armRoll;
+          this.hero.swordArmPivot.rotation.y += armYaw;
+        }
+        if (this.hero.shieldArmPivot) {
+          this.hero.shieldArmPivot.rotation.y += shieldYaw;
+        }
+      } else if (a.uid === 'player' && a.type === 'guard_skill') {
+        this.hero.visualGroup.position.x += a.dirX * wave * 0.24;
+        this.hero.visualGroup.position.z += a.dirZ * wave * 0.24;
+        if (this.hero.upperBodyPivot) {
+          this.hero.upperBodyPivot.rotation.y += 0.28 * wave;
+          this.hero.upperBodyPivot.rotation.x += 0.08 * wave;
+        }
+        if (this.hero.shieldArmPivot) {
+          this.hero.shieldArmPivot.rotation.y += 0.65 * wave;
+          this.hero.shieldArmPivot.rotation.x -= 0.3 * wave;
+          this.hero.shieldArmPivot.rotation.z -= 0.25 * wave;
+        }
+        if (this.hero.swordArmPivot) {
+          this.hero.swordArmPivot.rotation.x -= 0.35 * wave;
+        }
+      } else {
+        const offset = a.type === 'lunge' ? wave * 1.05 : wave * 0.46;
+        const targetVisual =
+          a.uid === 'player'
+            ? this.hero.visualGroup
+            : this.enemyRigs.get(a.uid)?.rig.visualGroup;
+        if (targetVisual) {
+          targetVisual.position.x += a.dirX * offset;
+          targetVisual.position.z += a.dirZ * offset;
+          if (a.type === 'hit') {
+            targetVisual.scale.set(1 + wave * 0.15, 1 - wave * 0.12, 1 + wave * 0.15);
+            if (a.uid === 'player') {
+              if (this.hero.upperBodyPivot) {
+                this.hero.upperBodyPivot.rotation.x -= 0.22 * wave;
+                this.hero.upperBodyPivot.rotation.y -= 0.14 * wave;
+              }
+              if (this.hero.shieldArmPivot) {
+                this.hero.shieldArmPivot.rotation.y += 0.38 * wave;
+              }
+            }
+          } else {
+            targetVisual.scale.set(1 + wave * 0.08, 1 + wave * 0.06, 1 + wave * 0.08);
+          }
         }
       }
       if (p >= 1) this.anims.splice(i, 1);
@@ -1072,9 +1386,9 @@ export class SpireSceneController {
       this.targetArcLine.visible = false;
     }
 
-    // Update 3D card projectile
+    // Update 3D winged energy bolt projectile oriented along Bezier flight vector
     if (this.projectile.active) {
-      this.projectile.t += dt * 4.2;
+      this.projectile.t += animDt * 4.4;
       if (this.projectile.t >= 1) {
         this.projectile.active = false;
         this.projectile.mesh.visible = false;
@@ -1092,8 +1406,18 @@ export class SpireSceneController {
             2 * inv * t * this.projectile.ctrl.z +
             t * t * this.projectile.end.z,
         );
-        this.projectile.mesh.rotation.y += dt * 16;
-        this.projectile.mesh.rotation.x = Math.sin(t * Math.PI) * 0.45;
+        // Bezier tangent dP/dt = 2(1-t)(ctrl-start) + 2t(end-ctrl)
+        _vec3B.set(
+          2 * inv * (this.projectile.ctrl.x - this.projectile.start.x) +
+            2 * t * (this.projectile.end.x - this.projectile.ctrl.x),
+          2 * inv * (this.projectile.ctrl.y - this.projectile.start.y) +
+            2 * t * (this.projectile.end.y - this.projectile.ctrl.y),
+          2 * inv * (this.projectile.ctrl.z - this.projectile.start.z) +
+            2 * t * (this.projectile.end.z - this.projectile.ctrl.z),
+        );
+        _vec3A.copy(this.projectile.mesh.position).add(_vec3B);
+        this.projectile.mesh.lookAt(_vec3A);
+        this.projectile.mesh.rotateZ(t * Math.PI * 3);
       }
     }
 
@@ -1202,6 +1526,7 @@ export class SpireSceneController {
 
     this.arena.dispose();
     this.hero.dispose();
+    this.titleBoss.dispose();
     this.enemyRigs.forEach((e) => e.rig.dispose());
     this.targetArcLine.geometry.dispose();
     this.targetArcMat.dispose();

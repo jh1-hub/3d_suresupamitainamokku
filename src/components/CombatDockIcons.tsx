@@ -221,3 +221,84 @@ export const PileDeckIcon: React.FC<PileDeckIconProps> = ({
     </button>
   );
 };
+
+interface EndTurnButtonProps {
+  disabled: boolean;
+  highlightReady: boolean;
+  showShortcut?: boolean;
+  onClick: () => void;
+}
+
+export const EndTurnButton: React.FC<EndTurnButtonProps> = ({
+  disabled,
+  highlightReady,
+  showShortcut,
+  onClick,
+}) => {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={`group relative px-5 py-3.5 rounded-xl border-2 transition-all whitespace-nowrap shrink-0 flex items-center gap-2.5 overflow-hidden select-none ${
+        disabled
+          ? 'bg-gradient-to-b from-[#1a2030] to-[#0f131f] border-slate-700 text-slate-400 cursor-wait'
+          : highlightReady
+            ? 'bg-gradient-to-b from-amber-300 via-amber-500 to-amber-700 border-amber-100 text-slate-950 shadow-[0_0_28px_rgba(251,191,36,0.65)] hover:brightness-110 cursor-pointer active:scale-95'
+            : 'bg-gradient-to-b from-[#2b241d] via-[#1c1714] to-[#120e0c] border-amber-500/75 hover:border-amber-300 text-amber-100 shadow-[0_8px_20px_rgba(0,0,0,0.65)] hover:shadow-[0_0_22px_rgba(245,158,11,0.35)] cursor-pointer active:scale-95'
+      }`}
+    >
+      {/* Subtle Inner Bevel Frame */}
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-[3px] rounded-[9px] border ${
+          disabled
+            ? 'border-slate-600/30'
+            : highlightReady
+              ? 'border-amber-100/50'
+              : 'border-amber-400/25 group-hover:border-amber-300/50'
+        }`}
+      />
+
+      {/* Sculpted Spire Hourglass / Sun Crest */}
+      <svg
+        className="relative z-10 w-5 h-5 shrink-0"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      >
+        <path
+          d="M6 3 H18 M6 21 H18 M7 3 C7 8.5 12 10.5 12 12 C12 13.5 7 15.5 7 21 M17 3 C17 8.5 12 10.5 12 12 C12 13.5 17 15.5 17 21"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {!disabled && (
+          <polygon
+            points="9,19 15,19 12,15"
+            fill="currentColor"
+            opacity="0.85"
+          />
+        )}
+      </svg>
+
+      <span className="relative z-10 font-display text-sm sm:text-base font-bold tracking-wide">
+        {disabled ? '敵の行動中…' : 'ターン終了'}
+      </span>
+
+      {showShortcut && !disabled && (
+        <span
+          className={`relative z-10 font-mono-num text-[11px] font-bold px-1.5 py-0.5 rounded border ${
+            highlightReady
+              ? 'bg-slate-950/20 border-slate-950/35 text-slate-950'
+              : 'bg-slate-950/70 border-amber-500/35 text-amber-300'
+          }`}
+        >
+          E
+        </span>
+      )}
+    </button>
+  );
+};
+

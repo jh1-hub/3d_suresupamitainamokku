@@ -16,20 +16,23 @@ interface CardVisualProps {
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
   footerLabel?: string;
+  upgradeDeltaText?: string;
 }
 
 function CardIllustration({
   motif,
   type,
   upgraded,
+  rarity,
 }: {
   motif: string;
   type: CardType;
   upgraded: boolean;
+  rarity: string;
 }) {
   const primary =
     type === 'attack'
-      ? '#f87171'
+      ? '#fb7185'
       : type === 'skill'
         ? '#38bdf8'
         : '#fbbf24';
@@ -41,10 +44,10 @@ function CardIllustration({
         : '#f59e0b';
   const bgStyle =
     type === 'attack'
-      ? 'radial-gradient(circle at 50% 48%, rgba(185, 28, 28, 0.45), rgba(24, 16, 28, 0.96) 78%)'
+      ? 'radial-gradient(circle at 50% 45%, rgba(190, 24, 54, 0.52), rgba(20, 14, 24, 0.98) 78%)'
       : type === 'skill'
-        ? 'radial-gradient(circle at 50% 48%, rgba(14, 116, 144, 0.45), rgba(14, 20, 34, 0.96) 78%)'
-        : 'radial-gradient(circle at 50% 48%, rgba(180, 83, 9, 0.48), rgba(24, 18, 16, 0.96) 78%)';
+        ? 'radial-gradient(circle at 50% 45%, rgba(14, 116, 164, 0.52), rgba(12, 18, 32, 0.98) 78%)'
+        : 'radial-gradient(circle at 50% 45%, rgba(202, 108, 14, 0.54), rgba(22, 16, 14, 0.98) 78%)';
 
   const renderArt = () => {
     switch (motif) {
@@ -52,46 +55,46 @@ function CardIllustration({
         return (
           <g>
             <path
-              d="M22 66 Q62 24 106 14"
+              d="M20 68 Q62 22 108 12"
               fill="none"
               stroke="#fecaca"
-              strokeWidth="4.5"
+              strokeWidth="5"
               strokeLinecap="round"
             />
             <path
-              d="M18 70 Q64 34 108 20"
+              d="M16 72 Q64 34 110 20"
               fill="none"
               stroke={primary}
-              strokeWidth="2"
+              strokeWidth="2.2"
               strokeLinecap="round"
               opacity="0.85"
             />
             <path
-              d="M34 58 L76 16 L84 22 L42 64 Z"
-              fill="#e2e8f0"
+              d="M34 58 L78 14 L86 21 L42 65 Z"
+              fill="#f1f5f9"
               stroke="#475569"
               strokeWidth="1.2"
             />
-            <path d="M26 52 L48 70" stroke="#fbbf24" strokeWidth="3.5" strokeLinecap="round" />
+            <path d="M26 52 L48 70" stroke="#fbbf24" strokeWidth="3.8" strokeLinecap="round" />
           </g>
         );
       case 'bash':
         return (
           <g>
-            <circle cx="64" cy="40" r="24" fill="none" stroke={secondary} strokeWidth="1.5" strokeDasharray="4 3" />
-            <path d="M28 66 L54 40" stroke="#94a3b8" strokeWidth="5" strokeLinecap="round" />
+            <circle cx="64" cy="40" r="25" fill="none" stroke={secondary} strokeWidth="1.6" strokeDasharray="4 3" />
+            <path d="M26 67 L54 40" stroke="#94a3b8" strokeWidth="5.5" strokeLinecap="round" />
             <path d="M48 22 L84 14 L96 40 L68 54 Z" fill="#cbd5e1" stroke="#334155" strokeWidth="1.5" />
-            <path d="M84 14 L98 10 L96 40" fill={primary} opacity="0.7" />
-            <path d="M74 52 L92 66 M84 44 L104 50 M62 58 L68 72" stroke="#fbbf24" strokeWidth="2.5" strokeLinecap="round" />
+            <path d="M84 14 L98 10 L96 40" fill={primary} opacity="0.75" />
+            <path d="M74 52 L92 66 M84 44 L104 50 M62 58 L68 72" stroke="#fbbf24" strokeWidth="2.6" strokeLinecap="round" />
           </g>
         );
       case 'whirl':
         return (
           <g>
-            <path d="M18 48 C40 16, 92 16, 110 40" fill="none" stroke="#fca5a5" strokeWidth="3.5" strokeLinecap="round" />
-            <path d="M16 56 C44 26, 86 28, 106 50" fill="none" stroke={primary} strokeWidth="2" strokeLinecap="round" />
-            <path d="M32 64 C56 44, 84 46, 96 62" fill="none" stroke={secondary} strokeWidth="2" strokeLinecap="round" />
-            <polygon points="104,34 116,42 100,45" fill="#fef2f2" />
+            <path d="M16 48 C40 14, 92 14, 112 40" fill="none" stroke="#fecdd3" strokeWidth="4" strokeLinecap="round" />
+            <path d="M14 56 C44 26, 86 28, 108 50" fill="none" stroke={primary} strokeWidth="2.2" strokeLinecap="round" />
+            <path d="M30 64 C56 44, 84 46, 98 62" fill="none" stroke={secondary} strokeWidth="2" strokeLinecap="round" />
+            <polygon points="104,33 118,41 100,45" fill="#fff1f2" />
           </g>
         );
       case 'shield':
@@ -99,72 +102,72 @@ function CardIllustration({
         return (
           <g>
             <path
-              d="M64 10 L94 22 V44 C94 59 78 69 64 74 C50 69 34 59 34 44 V22 Z"
+              d="M64 9 L96 22 V44 C96 60 79 70 64 75 C49 70 32 60 32 44 V22 Z"
               fill="#1e293b"
               stroke={primary}
-              strokeWidth="2.5"
+              strokeWidth="2.6"
             />
             <path
-              d="M64 17 L86 26 V43 C86 54 74 62 64 66 C54 62 42 54 42 43 V26 Z"
+              d="M64 16 L88 26 V43 C88 55 75 63 64 67 C53 63 40 55 40 43 V26 Z"
               fill="#0f172a"
               stroke={secondary}
-              strokeWidth="1.2"
+              strokeWidth="1.3"
             />
-            <polygon points="64,27 72,41 64,55 56,41" fill={primary} opacity="0.85" />
+            <polygon points="64,26 73,41 64,56 55,41" fill={primary} opacity="0.88" />
           </g>
         );
       case 'flame':
         return (
           <g>
             <path
-              d="M64 8 C74 24 88 30 86 50 C85 63 75 72 64 72 C53 72 43 63 42 50 C40 34 52 26 56 16 C59 22 61 24 64 8 Z"
+              d="M64 7 C75 24 90 30 87 50 C86 64 76 73 64 73 C52 73 42 64 41 50 C39 34 51 25 56 15 C59 22 61 23 64 7 Z"
               fill="#ea580c"
               stroke="#fde047"
-              strokeWidth="1.6"
+              strokeWidth="1.7"
             />
             <path
-              d="M64 26 C70 36 76 42 75 54 C74 62 69 68 64 68 C59 68 54 62 53 54 C52 44 58 38 64 26 Z"
+              d="M64 25 C71 36 77 42 76 54 C75 62 69 68 64 68 C59 68 53 62 52 54 C51 44 58 38 64 25 Z"
               fill="#fbbf24"
             />
-            <circle cx="40" cy="24" r="2" fill="#fde047" />
-            <circle cx="90" cy="28" r="2.2" fill="#fb923c" />
-            <circle cx="84" cy="14" r="1.5" fill="#fef08a" />
+            <circle cx="38" cy="24" r="2.2" fill="#fde047" />
+            <circle cx="91" cy="28" r="2.4" fill="#fb923c" />
+            <circle cx="85" cy="13" r="1.6" fill="#fef08a" />
           </g>
         );
       case 'lightning':
         return (
           <g>
             <polygon
-              points="72,8 44,42 60,42 52,72 86,34 68,34"
+              points="72,7 43,42 60,42 52,73 88,33 68,33"
               fill="#fef08a"
               stroke={primary}
-              strokeWidth="2"
+              strokeWidth="2.2"
               strokeLinejoin="round"
             />
-            <path d="M24 28 L42 36 M88 46 L106 54" stroke="#fca5a5" strokeWidth="2" strokeLinecap="round" />
+            <path d="M22 28 L41 36 M88 46 L108 54" stroke="#fca5a5" strokeWidth="2.2" strokeLinecap="round" />
           </g>
         );
       case 'venom':
         return (
           <g>
             <path
-              d="M64 12 C76 30 84 44 84 54 C84 65 75 72 64 72 C53 72 44 65 44 54 C44 44 52 30 64 12 Z"
+              d="M64 11 C77 30 85 44 85 54 C85 66 76 73 64 73 C52 73 43 66 43 54 C43 44 51 30 64 11 Z"
               fill="#15803d"
               stroke="#4ade80"
               strokeWidth="2"
             />
-            <circle cx="58" cy="52" r="4" fill="#bbf7d0" opacity="0.65" />
-            <path d="M28 62 Q48 36 98 18" fill="none" stroke="#86efac" strokeWidth="2.5" strokeLinecap="round" />
+            <circle cx="58" cy="52" r="4.2" fill="#bbf7d0" opacity="0.7" />
+            <path d="M26 62 Q48 35 100 17" fill="none" stroke="#86efac" strokeWidth="2.6" strokeLinecap="round" />
           </g>
         );
       case 'forge':
         return (
           <g>
-            <path d="M30 56 H98 L90 70 H38 Z" fill="#475569" stroke="#cbd5e1" strokeWidth="1.5" />
-            <path d="M46 42 L74 14 L86 26 L58 54 Z" fill="#94a3b8" stroke="#f8fafc" strokeWidth="1.5" />
-            <path d="M36 62 L52 46" stroke="#b45309" strokeWidth="4.5" strokeLinecap="round" />
-            <circle cx="82" cy="42" r="2.2" fill="#fbbf24" />
-            <circle cx="94" cy="30" r="1.8" fill="#fde047" />
+            <path d="M28 56 H100 L91 71 H37 Z" fill="#475569" stroke="#cbd5e1" strokeWidth="1.5" />
+            <path d="M46 42 L75 13 L87 25 L58 54 Z" fill="#94a3b8" stroke="#f8fafc" strokeWidth="1.5" />
+            <path d="M35 62 L52 45" stroke="#b45309" strokeWidth="4.8" strokeLinecap="round" />
+            <circle cx="83" cy="42" r="2.4" fill="#fbbf24" />
+            <circle cx="95" cy="29" r="2" fill="#fde047" />
           </g>
         );
       case 'blood':
@@ -176,21 +179,20 @@ function CardIllustration({
               stroke="#fb7185"
               strokeWidth="2"
             />
-            <path d="M24 24 C44 48 84 22 104 54" fill="none" stroke="#fda4af" strokeWidth="2.2" />
+            <path d="M22 24 C44 48 84 22 106 54" fill="none" stroke="#fda4af" strokeWidth="2.4" />
           </g>
         );
       default:
-        // berserk / default rune crest
         return (
           <g>
             <polygon
-              points="64,10 86,28 78,66 50,66 42,28"
+              points="64,9 87,28 79,67 49,67 41,28"
               fill="none"
               stroke={primary}
               strokeWidth="2"
             />
-            <circle cx="64" cy="40" r="16" fill="none" stroke={secondary} strokeWidth="1.6" />
-            <polygon points="64,18 72,40 64,62 56,40" fill={primary} opacity="0.85" />
+            <circle cx="64" cy="40" r="16" fill="none" stroke={secondary} strokeWidth="1.7" />
+            <polygon points="64,17 73,40 64,63 55,40" fill={primary} opacity="0.88" />
           </g>
         );
     }
@@ -198,7 +200,13 @@ function CardIllustration({
 
   return (
     <div
-      className="relative w-full h-[74px] rounded-md overflow-hidden border border-white/15 shadow-inner shrink-0"
+      className={`relative w-full h-[70px] rounded-md overflow-hidden border shadow-inner shrink-0 ${
+        rarity === 'rare'
+          ? 'border-amber-400/45'
+          : upgraded
+            ? 'border-emerald-400/45'
+            : 'border-white/15'
+      }`}
       style={{ background: bgStyle }}
     >
       <svg
@@ -207,14 +215,17 @@ function CardIllustration({
         preserveAspectRatio="xMidYMid meet"
       >
         {/* Background arcane filigree */}
-        <circle cx="64" cy="40" r="34" fill="none" stroke={primary} strokeWidth="0.6" opacity="0.28" />
-        <line x1="12" y1="40" x2="116" y2="40" stroke={primary} strokeWidth="0.5" opacity="0.22" />
-        <line x1="64" y1="6" x2="64" y2="74" stroke={primary} strokeWidth="0.5" opacity="0.22" />
+        <circle cx="64" cy="40" r="35" fill="none" stroke={primary} strokeWidth="0.7" opacity="0.3" />
+        <circle cx="64" cy="40" r="24" fill="none" stroke={secondary} strokeWidth="0.5" opacity="0.22" />
+        <line x1="10" y1="40" x2="118" y2="40" stroke={primary} strokeWidth="0.5" opacity="0.22" />
+        <line x1="64" y1="5" x2="64" y2="75" stroke={primary} strokeWidth="0.5" opacity="0.22" />
+        {/* Engraved Corner Filigree */}
+        <path d="M6 12 V6 H12 M116 6 H122 V12 M6 68 V74 H12 M116 74 H122 V68" fill="none" stroke={primary} strokeWidth="1.2" opacity="0.45" />
         {renderArt()}
       </svg>
 
       {upgraded && (
-        <span className="absolute top-1 right-1.5 text-[10px] font-mono-num font-bold text-emerald-300">
+        <span className="absolute top-1 right-1.5 px-1 rounded bg-emerald-950/90 border border-emerald-400/50 text-[10px] font-mono-num font-bold text-emerald-300">
           +強化
         </span>
       )}
@@ -223,7 +234,6 @@ function CardIllustration({
 }
 
 function HighlightedText({ text }: { text: string }) {
-  // Highlight numbers and key status words cleanly without pill clutter
   const tokens = text.split(/(\d+|脆弱|弱体|毒|筋力|ブロック|エナジー|廃棄)/g);
   return (
     <>
@@ -289,10 +299,10 @@ export const CardVisual: React.FC<CardVisualProps> = ({
   onMouseEnter,
   onMouseLeave,
   footerLabel,
+  upgradeDeltaText,
 }) => {
   const { def, name, cost, description, effect } = getCardEffective(card);
 
-  // Dynamic text preview for damage & block
   let computedDescription = description;
   if (playerStatuses) {
     const dynDmg = previewCardDamage(card, playerStatuses, playerBlock, hoveredEnemy);
@@ -317,20 +327,20 @@ export const CardVisual: React.FC<CardVisualProps> = ({
 
   const frameGradient =
     def.type === 'attack'
-      ? 'from-[#2a151b] via-[#171923] to-[#111520]'
+      ? 'from-[#2e161d] via-[#171925] to-[#0f131d]'
       : def.type === 'skill'
-        ? 'from-[#132336] via-[#161b26] to-[#101520]'
-        : 'from-[#2b2012] via-[#191922] to-[#11141e]';
+        ? 'from-[#132539] via-[#151c29] to-[#0f131d]'
+        : 'from-[#2f2213] via-[#1a1923] to-[#10131c]';
 
   const borderClass = selected
-    ? 'border-amber-400 shadow-[0_0_28px_rgba(251,191,36,0.5)] -translate-y-4'
+    ? 'border-amber-300 shadow-[0_0_30px_rgba(251,191,36,0.58)] -translate-y-4'
     : playable
       ? def.type === 'attack'
-        ? 'border-rose-500/75 hover:border-rose-400 hover:-translate-y-3 hover:shadow-[0_12px_24px_rgba(244,63,94,0.28)]'
+        ? 'border-rose-500/80 hover:border-rose-300 hover:-translate-y-3 hover:shadow-[0_14px_26px_rgba(244,63,94,0.32)]'
         : def.type === 'skill'
-          ? 'border-sky-500/75 hover:border-sky-400 hover:-translate-y-3 hover:shadow-[0_12px_24px_rgba(56,189,248,0.28)]'
-          : 'border-amber-500/75 hover:border-amber-400 hover:-translate-y-3 hover:shadow-[0_12px_24px_rgba(245,158,11,0.28)]'
-      : 'border-slate-700/70 opacity-60 cursor-not-allowed';
+          ? 'border-sky-500/80 hover:border-sky-300 hover:-translate-y-3 hover:shadow-[0_14px_26px_rgba(56,189,248,0.32)]'
+          : 'border-amber-500/85 hover:border-amber-300 hover:-translate-y-3 hover:shadow-[0_14px_26px_rgba(245,158,11,0.34)]'
+      : 'border-slate-700/75 opacity-55 cursor-not-allowed';
 
   const typeLabel =
     def.type === 'attack' ? 'アタック' : def.type === 'skill' ? 'スキル' : 'パワー';
@@ -344,25 +354,46 @@ export const CardVisual: React.FC<CardVisualProps> = ({
           ? 'コモン'
           : '基本';
 
+  const rarityGemColor =
+    def.rarity === 'rare'
+      ? 'bg-amber-400 border-amber-100 shadow-[0_0_8px_rgba(251,191,36,0.85)]'
+      : def.rarity === 'uncommon'
+        ? 'bg-sky-400 border-sky-100'
+        : 'bg-slate-500 border-slate-300';
+
   return (
     <button
       type="button"
       onClick={playable ? onClick : undefined}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      className={`group relative flex flex-col justify-between text-left rounded-xl border-2 bg-gradient-to-b ${frameGradient} transition-all duration-150 select-none focus-visible:outline-2 focus-visible:outline-amber-400 shrink-0 ${
-        compact ? 'w-[150px] h-[206px] p-2.5' : 'w-[164px] h-[228px] p-3'
-      } ${borderClass}`}
+      className={`group relative flex flex-col justify-between text-left rounded-xl border-2 bg-gradient-to-b ${frameGradient} transition-all duration-150 select-none focus-visible:outline-2 focus-visible:outline-amber-400 shrink-0 shadow-[0_10px_24px_rgba(0,0,0,0.6)] ${
+        compact ? 'w-[154px] h-[222px] p-2.5' : 'w-[164px] h-[238px] p-3'
+      } ${borderClass} ${onClick && playable ? 'cursor-pointer' : ''}`}
     >
-      {/* Inner recessed hairline border */}
-      <div className="pointer-events-none absolute inset-[3px] rounded-[9px] border border-white/10" />
+      {/* Inner recessed metallic filigree border */}
+      <div
+        className={`pointer-events-none absolute inset-[3px] rounded-[9px] border ${
+          def.rarity === 'rare'
+            ? 'border-amber-400/35'
+            : card.upgraded
+              ? 'border-emerald-400/30'
+              : 'border-white/10'
+        }`}
+      />
 
-      {/* Top Ribbon: Energy Gem + Title */}
+      {/* Sculpted Corner Rivets */}
+      <span className="pointer-events-none absolute top-1.5 left-1.5 w-1 h-1 rounded-full bg-amber-300/40" />
+      <span className="pointer-events-none absolute top-1.5 right-1.5 w-1 h-1 rounded-full bg-amber-300/40" />
+      <span className="pointer-events-none absolute bottom-1.5 left-1.5 w-1 h-1 rounded-full bg-amber-300/40" />
+      <span className="pointer-events-none absolute bottom-1.5 right-1.5 w-1 h-1 rounded-full bg-amber-300/40" />
+
+      {/* Top Ribbon: Faceted Molten Energy Gem + Title */}
       <div className="relative z-10 flex items-center gap-2 pb-1.5 border-b border-white/10">
         <span
-          className={`font-mono-num shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold border shadow-md ${
+          className={`font-mono-num shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold border-2 shadow-md ${
             playable
-              ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 border-amber-200'
+              ? 'bg-gradient-to-b from-amber-200 via-amber-400 to-amber-600 text-slate-950 border-amber-100'
               : 'bg-slate-800 text-slate-400 border-slate-600'
           }`}
         >
@@ -376,27 +407,38 @@ export const CardVisual: React.FC<CardVisualProps> = ({
           >
             {name}
           </div>
-          <div className="text-[10px] text-slate-400 leading-tight mt-0.5">
-            {typeLabel}
+          <div className="flex items-center gap-1.5 text-[10px] text-slate-400 leading-tight mt-0.5">
+            <span className={`w-1.5 h-1.5 rotate-45 border ${rarityGemColor}`} />
+            <span>{typeLabel}</span>
           </div>
         </div>
       </div>
 
       {/* Custom SVG Artwork */}
       <div className="relative z-10 my-1.5">
-        <CardIllustration motif={def.motif} type={def.type} upgraded={card.upgraded} />
+        <CardIllustration
+          motif={def.motif}
+          type={def.type}
+          upgraded={card.upgraded}
+          rarity={def.rarity}
+        />
       </div>
 
       {/* Engraved Card Description */}
-      <div className="relative z-10 flex-1 flex items-center justify-center px-1 rounded bg-black/25 border border-white/5">
-        <p className="text-[11px] leading-relaxed text-slate-200 text-center">
+      <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-1.5 rounded bg-[#080b12]/65 border border-white/8 shadow-inner">
+        <p className="text-[11px] leading-relaxed text-slate-100 text-center">
           <HighlightedText text={computedDescription} />
         </p>
+        {upgradeDeltaText && (
+          <div className="mt-0.5 text-[10px] font-mono-num font-bold text-emerald-300 text-center">
+            {upgradeDeltaText}
+          </div>
+        )}
       </div>
 
       {/* Bottom Metadata Line */}
       <div className="relative z-10 pt-1.5 mt-1 flex items-center justify-between text-[10px] text-slate-400">
-        <span className={def.rarity === 'rare' ? 'text-amber-300 font-medium' : ''}>
+        <span className={def.rarity === 'rare' ? 'text-amber-300 font-semibold' : ''}>
           {rarityText}
         </span>
         {footerLabel ? (
@@ -407,7 +449,7 @@ export const CardVisual: React.FC<CardVisualProps> = ({
               {def.target === 'all' ? '全体' : def.target === 'single' ? '単体' : '自身'}
             </span>
             {shortcutNum !== undefined && (
-              <span className="font-mono-num text-slate-500">[{shortcutNum}]</span>
+              <span className="font-mono-num text-slate-400">[{shortcutNum}]</span>
             )}
           </span>
         )}
