@@ -1,0 +1,6 @@
+{
+  "name": "黒曜の尖塔 — 3Dデッキ構築ローグライク",
+  "description": "3Dの古代遺跡アリーナでカードを組み、魔物を討ち倒して頂上を目指すデッキ構築型ローグライクゲーム。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
